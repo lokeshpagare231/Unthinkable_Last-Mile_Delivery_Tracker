@@ -22,6 +22,10 @@ The project was designed to demonstrate configurable logistics rules rather than
 - [How to use the application](#how-to-use-the-application)
 - [Rate calculation engine](#rate-calculation-engine)
 - [Zone detection](#zone-detection)
+
+https://github.com/user-attachments/assets/af9cc19a-7935-4f3e-bed5-f68372eb5c45
+
+
 - [Auto-assignment and availability](#auto-assignment-and-availability)
 - [Delivery lifecycle and tracking history](#delivery-lifecycle-and-tracking-history)
 - [Failed-delivery and rescheduling flow](#failed-delivery-and-rescheduling-flow)
