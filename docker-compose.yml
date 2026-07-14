@@ -1,0 +1,17 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: routeflow
+      MYSQL_ROOT_PASSWORD: postgres
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ppostgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  mysql_data:

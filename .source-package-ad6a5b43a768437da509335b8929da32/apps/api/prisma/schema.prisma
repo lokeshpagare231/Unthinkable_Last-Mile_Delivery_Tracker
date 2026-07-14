@@ -1,0 +1,260 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  AGENT
+  ADMIN
+}
+
+enum OrderType {
+  B2B
+  B2C
+}
+
+enum PaymentType {
+  PREPAID
+  COD
+}
+
+enum OrderStatus {
+  CREATED
+  ASSIGNED
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  RESCHEDULED
+  CANCELLED
+}
+
+enum AgentAvailability {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+enum AssignmentMethod {
+  AUTO
+  MANUAL
+  REASSIGNMENT
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+}
+
+enum NotificationState {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model User {
+  id             String        @id @default(cuid())
+  name           String
+  email          String        @unique
+  phone          String?
+  passwordHash   String
+  role           Role          @default(CUSTOMER)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  agentProfile   AgentProfile?
+  customerOrders Order[]       @relation("CustomerOrders")
+  createdOrders  Order[]       @relation("OrderCreator")
+  histories      StatusHistory[] @relation("StatusActor")
+  assignments    AssignmentEvent[] @relation("AssignmentActor")
+  notifications  Notification[]
+  rescheduleRequests RescheduleRequest[]
+}
+
+model AgentProfile {
+  id               String            @id @default(cuid())
+  userId           String            @unique
+  availability     AgentAvailability @default(AVAILABLE)
+  currentLatitude  Decimal?          @db.Decimal(10, 7)
+  currentLongitude Decimal?          @db.Decimal(10, 7)
+  lastLocationAt   DateTime?
+  maxActiveOrders  Int               @default(3)
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coverage         AgentZone[]
+  assignedOrders   Order[]           @relation("AssignedAgent")
+  assignmentEvents AssignmentEvent[] @relation("AssignedAgentEvent")
+}
+
+model Zone {
+  id           String     @id @default(cuid())
+  code         String     @unique
+  name         String
+  centroidLat  Decimal?   @db.Decimal(10, 7)
+  centroidLng  Decimal?   @db.Decimal(10, 7)
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  areas        Area[]
+  pickupOrders Order[]    @relation("PickupZone")
+  dropOrders   Order[]    @relation("DropZone")
+  coverage     AgentZone[]
+  ratesFrom    RateCard[] @relation("PickupRateZone")
+  ratesTo      RateCard[] @relation("DropRateZone")
+}
+
+model Area {
+  id               String   @id @default(cuid())
+  zoneId           String
+  name             String
+  postalCodePrefix String   @unique
+  latitude         Decimal? @db.Decimal(10, 7)
+  longitude        Decimal? @db.Decimal(10, 7)
+  active           Boolean  @default(true)
+  zone             Zone     @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([zoneId, active])
+}
+
+model RateCard {
+  id             String    @id @default(cuid())
+  name           String
+  pickupZoneId   String
+  dropZoneId     String
+  orderType      OrderType
+  minWeightKg    Decimal   @db.Decimal(8, 3)
+  maxWeightKg    Decimal?  @db.Decimal(8, 3)
+  baseCharge     Decimal   @db.Decimal(12, 2)
+  perKgCharge    Decimal   @db.Decimal(12, 2)
+  codSurcharge   Decimal   @default(0) @db.Decimal(12, 2)
+  activeFrom     DateTime  @default(now())
+  activeTo       DateTime?
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  pickupZone     Zone      @relation("PickupRateZone", fields: [pickupZoneId], references: [id], onDelete: Restrict)
+  dropZone       Zone      @relation("DropRateZone", fields: [dropZoneId], references: [id], onDelete: Restrict)
+  orders         Order[]
+
+  @@index([pickupZoneId, dropZoneId, orderType, active])
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  orderNumber       String      @unique
+  customerId        String
+  createdById       String
+  assignedAgentId   String?
+  pickupAddress     Json
+  dropAddress       Json
+  pickupZoneId      String
+  dropZoneId        String
+  packageLengthCm   Decimal     @db.Decimal(8, 2)
+  packageBreadthCm  Decimal     @db.Decimal(8, 2)
+  packageHeightCm   Decimal     @db.Decimal(8, 2)
+  actualWeightKg    Decimal     @db.Decimal(8, 3)
+  volumetricWeightKg Decimal   @db.Decimal(8, 3)
+  chargeableWeightKg Decimal   @db.Decimal(8, 3)
+  orderType         OrderType
+  paymentType       PaymentType
+  quotedCharge      Decimal     @db.Decimal(12, 2)
+  rateCardId        String
+  quoteSnapshot     Json
+  status            OrderStatus @default(CREATED)
+  scheduledFor      DateTime?
+  deliveredAt       DateTime?
+  failedReason      String?
+  attemptNumber     Int         @default(1)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  customer          User        @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy         User        @relation("OrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedAgent     AgentProfile? @relation("AssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  pickupZone        Zone        @relation("PickupZone", fields: [pickupZoneId], references: [id], onDelete: Restrict)
+  dropZone          Zone        @relation("DropZone", fields: [dropZoneId], references: [id], onDelete: Restrict)
+  rateCard          RateCard    @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
+  history           StatusHistory[]
+  assignmentHistory AssignmentEvent[]
+  reschedules       RescheduleRequest[]
+
+  @@index([status, pickupZoneId])
+  @@index([assignedAgentId, status])
+  @@index([customerId, createdAt])
+}
+
+model StatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  note      String?
+  actorId   String?
+  actorRole Role?
+  metadata  Json?
+  createdAt DateTime    @default(now())
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor     User?       @relation("StatusActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+model AssignmentEvent {
+  id        String           @id @default(cuid())
+  orderId   String
+  agentId   String
+  assignedById String?
+  method    AssignmentMethod
+  score     Decimal?         @db.Decimal(10, 3)
+  reason    String?
+  createdAt DateTime         @default(now())
+  order     Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  agent     AgentProfile     @relation("AssignedAgentEvent", fields: [agentId], references: [id], onDelete: Restrict)
+  assignedBy User?           @relation("AssignmentActor", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+model RescheduleRequest {
+  id            String   @id @default(cuid())
+  orderId       String
+  requestedById String
+  requestedFor  DateTime
+  note          String?
+  createdAt     DateTime @default(now())
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  requestedBy   User     @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+}
+
+model Notification {
+  id          String            @id @default(cuid())
+  userId      String
+  orderId     String?
+  channel     NotificationChannel
+  subject     String
+  body        String
+  state       NotificationState @default(QUEUED)
+  providerId  String?
+  failure     String?
+  createdAt   DateTime          @default(now())
+  sentAt      DateTime?
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model AgentZone {
+  agentId String
+  zoneId  String
+  agent   AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  zone    Zone         @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@id([agentId, zoneId])
+}

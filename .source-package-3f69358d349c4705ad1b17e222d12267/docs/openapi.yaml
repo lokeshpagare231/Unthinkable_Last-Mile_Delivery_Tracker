@@ -1,0 +1,108 @@
+openapi: 3.0.3
+info:
+  title: RouteFlow Last-Mile API
+  version: 1.0.0
+  description: JWT-protected delivery operations API. Use `Authorization: Bearer <token>` after login.
+servers:
+  - url: http://localhost:4000/api/v1
+tags:
+  - name: Auth
+  - name: Orders
+  - name: Administration
+  - name: Agents
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a customer account
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterInput' } } } }
+      responses: { '201': { description: Customer and JWT }, '409': { description: Email exists } }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginInput' } } } }
+      responses: { '200': { description: User and JWT } }
+  /orders/quote:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Preview a server-calculated configured rate
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuoteInput' } } } }
+      responses: { '200': { description: Zone, weight, rate-card and full charge breakdown }, '422': { description: Area or rate card not configured } }
+  /orders:
+    get:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: List orders scoped to the current role; admin may filter status, zoneId, agentId
+      responses: { '200': { description: Paginated order list } }
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Confirm an order at a fresh server quote
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/QuoteInput' }], type: object, properties: { customerId: { type: string }, autoAssign: { type: boolean } } } } } }
+      responses: { '201': { description: Persisted order and quote evidence } }
+  /orders/{id}:
+    get:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Get an order plus immutable timeline and assignment history
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses: { '200': { description: Order detail } }
+  /orders/{id}/auto-assign:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Auto-assign the best eligible agent (admin)
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses: { '200': { description: Assigned order }, '409': { description: No eligible agent } }
+  /orders/{id}/assign:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Assign a selected agent (admin)
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [agentId], properties: { agentId: { type: string } } } } } }
+      responses: { '200': { description: Assigned order } }
+  /orders/{id}/status:
+    patch:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Update lifecycle (assigned agent) or override it (admin)
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { $ref: '#/components/schemas/OrderStatus' }, note: { type: string }, override: { type: boolean } } } } } }
+      responses: { '200': { description: Updated order and new timeline event } }
+  /orders/{id}/reschedule:
+    post:
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      summary: Customer reschedules failed delivery and triggers re-assignment
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses: { '200': { description: Reassigned order } }
+  /admin/overview:
+    get: { tags: [Administration], security: [{ bearerAuth: [] }], summary: Admin operational metrics, responses: { '200': { description: Metrics } } }
+  /admin/zones:
+    get: { tags: [Administration], security: [{ bearerAuth: [] }], summary: List zones with areas }
+    post: { tags: [Administration], security: [{ bearerAuth: [] }], summary: Create a zone }
+  /admin/areas:
+    get: { tags: [Administration], security: [{ bearerAuth: [] }], summary: List area-prefix mappings }
+    post: { tags: [Administration], security: [{ bearerAuth: [] }], summary: Map an area to a zone }
+  /admin/rate-cards:
+    get: { tags: [Administration], security: [{ bearerAuth: [] }], summary: List rate cards }
+    post: { tags: [Administration], security: [{ bearerAuth: [] }], summary: Create an active B2B/B2C directional rate card }
+  /admin/agents:
+    get: { tags: [Administration], security: [{ bearerAuth: [] }], summary: List agents, coverage, and capacity }
+    post: { tags: [Administration], security: [{ bearerAuth: [] }], summary: Create an agent account }
+  /agents/me/location:
+    patch: { tags: [Agents], security: [{ bearerAuth: [] }], summary: Sync an agent's current GPS coordinates and availability }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    OrderId: { name: id, in: path, required: true, schema: { type: string } }
+  schemas:
+    LoginInput: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string, format: password } } }
+    RegisterInput: { allOf: [{ $ref: '#/components/schemas/LoginInput' }], type: object, required: [name], properties: { name: { type: string }, phone: { type: string } } }
+    Address: { type: object, required: [line1, city, state, postalCode, contactName, contactPhone], properties: { line1: { type: string }, city: { type: string }, state: { type: string }, postalCode: { type: string }, contactName: { type: string }, contactPhone: { type: string } } }
+    QuoteInput: { type: object, required: [pickupAddress, dropAddress, package, orderType, paymentType], properties: { pickupAddress: { $ref: '#/components/schemas/Address' }, dropAddress: { $ref: '#/components/schemas/Address' }, package: { type: object, properties: { lengthCm: { type: number }, breadthCm: { type: number }, heightCm: { type: number }, actualWeightKg: { type: number } } }, orderType: { type: string, enum: [B2B, B2C] }, paymentType: { type: string, enum: [PREPAID, COD] } } }
+    OrderStatus: { type: string, enum: [CREATED, ASSIGNED, PICKED_UP, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, FAILED, RESCHEDULED, CANCELLED] }

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: routeflow-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEB_ORIGIN
+        sync: false
+  - type: web
+    name: routeflow-web
+    runtime: static
+    buildCommand: npm install && npm run build -w @routeflow/web
+    staticPublishPath: ./apps/web/dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false

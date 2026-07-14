@@ -1,0 +1,20 @@
+{
+  "name": "routeflow-last-mile-delivery-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Configurable last-mile delivery operations platform",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @routeflow/api\" \"npm run dev -w @routeflow/web\"",
+    "build": "npm run build -w @routeflow/api && npm run build -w @routeflow/web",
+    "test": "npm run test -w @routeflow/api",
+    "db:generate": "npm run db:generate -w @routeflow/api",
+    "db:push": "npm run db:push -w @routeflow/api",
+    "db:migrate": "npm run db:migrate -w @routeflow/api",
+    "db:seed": "npm run db:seed -w @routeflow/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": { "node": ">=20" }
+}
